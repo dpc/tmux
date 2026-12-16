@@ -135,8 +135,17 @@ screen_reinit(struct screen *s, int check)
 #endif
 
 	screen_set_progress_bar(s, PROGRESS_BAR_HIDDEN, 0);
+	s->agent_state = AGENT_STATE_NONE;
 	screen_reset_hyperlinks(s);
 }
+
+const char *const screen_agent_state_names[AGENT_STATE_COUNT] = {
+	[AGENT_STATE_IDLE] = "idle",
+	[AGENT_STATE_WORKING] = "working",
+	[AGENT_STATE_BLOCKED] = "blocked",
+	[AGENT_STATE_DONE] = "done",
+	[AGENT_STATE_ERROR] = "error"
+};
 
 /* Reset hyperlinks of a screen. */
 void

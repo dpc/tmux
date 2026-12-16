@@ -121,6 +121,8 @@ struct input_ctx {
 	int				border_invalid;
 	int				clipboard_escape;
 	int				clipboard_prefix_invalid;
+	int				osc_has_control;
+	enum agent_state		pending_agent_state;
 	size_t				input_space;
 	enum input_end_type		input_end;
 
@@ -164,6 +166,7 @@ static int	input_get(struct input_ctx *, u_int, int, int);
 static void	input_set_state(struct input_ctx *,
 		    const struct input_transition *);
 static void	input_reset_cell(struct input_ctx *);
+static void	input_set_agent_state(struct window_pane *, enum agent_state);
 static void	input_report_current_theme(struct input_ctx *);
 static void	input_osc_4(struct input_ctx *, const char *);
 static void	input_osc_8(struct input_ctx *, const char *);
@@ -177,6 +180,7 @@ static void	input_osc_110(struct input_ctx *, const char *);
 static void	input_osc_111(struct input_ctx *, const char *);
 static void	input_osc_112(struct input_ctx *, const char *);
 static void	input_osc_133(struct input_ctx *, const char *);
+static void	input_osc_7501(struct input_ctx *);
 
 /* Transition entry/exit handlers. */
 static void	input_clear(struct input_ctx *);
@@ -936,9 +940,11 @@ input_reset(struct input_ctx *ictx, int clear)
 		else
 			screen_write_start(sctx, &wp->base);
 		screen_write_reset(sctx);
+		input_set_agent_state(wp, AGENT_STATE_NONE);
 		screen_write_stop(sctx);
 	}
 
+	ictx->pending_agent_state = AGENT_STATE_NONE;
 	input_clear(ictx);
 
 	ictx->state = &input_state_ground;
@@ -976,6 +982,12 @@ input_parse(struct input_ctx *ictx, const u_char *buf, size_t len)
 	/* Parse the input. */
 	while (off < len) {
 		ictx->ch = buf[off++];
+		if (ictx->pending_agent_state != AGENT_STATE_NONE) {
+			if (ictx->ch == '\\')
+				input_set_agent_state(ictx->wp,
+				    ictx->pending_agent_state);
+			ictx->pending_agent_state = AGENT_STATE_NONE;
+		}
 		sctx->s->grid->border_pen = ictx->cell.cell.border;
 		if (ictx->state == &input_state_dcs_escape &&
 		    ictx->ch != '\\')
@@ -984,6 +996,9 @@ input_parse(struct input_ctx *ictx, const u_char *buf, size_t len)
 		    ictx->input_len < 5 &&
 		    (ictx->ch < 0x20 || ictx->ch > 0x7e))
 			ictx->clipboard_prefix_invalid = 1;
+		if (ictx->state == &input_state_osc_string &&
+		    ictx->ch < 0x20 && ictx->ch != '\033' && ictx->ch != '\007')
+			ictx->osc_has_control = 1;
 
 		/*
 		 * Native clipboard data must not inherit OSC's C0 stripping or
@@ -1252,6 +1267,7 @@ input_clear(struct input_ctx *ictx)
 	ictx->input_len = 0;
 	ictx->clipboard_escape = 0;
 	ictx->clipboard_prefix_invalid = 0;
+	ictx->osc_has_control = 0;
 
 	ictx->input_end = INPUT_END_ST;
 
@@ -1459,6 +1475,7 @@ input_esc_dispatch(struct input_ctx *ictx)
 		colour_palette_clear(ictx->palette);
 		input_reset_cell(ictx);
 		screen_write_reset(sctx);
+		input_set_agent_state(ictx->wp, AGENT_STATE_NONE);
 		screen_write_fullredraw(sctx);
 		break;
 	case INPUT_ESC_IND:
@@ -2913,9 +2930,55 @@ input_exit_osc(struct input_ctx *ictx)
 	case 133:
 		input_osc_133(ictx, p);
 		break;
+	case 7501:
+		input_osc_7501(ictx);
+		break;
 	default:
 		log_debug("%s: unknown '%u'", __func__, option);
 		break;
+	}
+}
+
+/* Update the pane's agent status, independent of the active screen or mode. */
+static void
+input_set_agent_state(struct window_pane *wp, enum agent_state state)
+{
+	if (wp == NULL || wp->base.agent_state == state)
+		return;
+	wp->base.agent_state = state;
+	server_redraw_window_borders(wp->window);
+	server_status_window(wp->window);
+}
+
+/* Accept the Tau root record subset of OSC 7501. */
+static void
+input_osc_7501(struct input_ctx *ictx)
+{
+	const char		*p = ictx->input_buf;
+	static const char	 prefix[] = "7501;state=";
+	enum agent_state	 state;
+	const char		*name;
+	size_t			 len;
+
+	if (ictx->wp == NULL || ictx->osc_has_control ||
+	    strncmp(p, prefix, sizeof prefix - 1) != 0)
+		return;
+	p += sizeof prefix - 1;
+	for (state = AGENT_STATE_IDLE; state < AGENT_STATE_COUNT; state++) {
+		name = screen_agent_state_names[state];
+		len = strlen(name);
+		if (strncmp(p, name, len) == 0 &&
+		    strcmp(p + len, ":app=tau") == 0)
+			break;
+	}
+	if (state == AGENT_STATE_COUNT)
+		return;
+
+	if (ictx->ch == '\007')
+		input_set_agent_state(ictx->wp, state);
+	else if (ictx->ch == '\033') {
+		/* Other OSC handlers run on ESC. Wait for the actual ST. */
+		ictx->pending_agent_state = state;
 	}
 }
 

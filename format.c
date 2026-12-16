@@ -1212,6 +1212,36 @@ format_cb_pane_at_top(struct format_tree *ft)
 	return (value);
 }
 
+/* Callback for pane_agent_icon. */
+static void *
+format_cb_pane_agent_icon(struct format_tree *ft)
+{
+	static const char *const icons[AGENT_STATE_COUNT] = {
+		[AGENT_STATE_WORKING] = "🚀",
+		[AGENT_STATE_BLOCKED] = "⛔️",
+		[AGENT_STATE_DONE] = "✅",
+		[AGENT_STATE_ERROR] = "❌"
+	};
+	const char	*icon;
+
+	if (ft->wp == NULL)
+		return (NULL);
+	icon = icons[ft->wp->base.agent_state];
+	return (icon != NULL ? xstrdup(icon) : NULL);
+}
+
+/* Callback for pane_agent_state. */
+static void *
+format_cb_pane_agent_state(struct format_tree *ft)
+{
+	const char	*state;
+
+	if (ft->wp == NULL)
+		return (NULL);
+	state = screen_agent_state_names[ft->wp->base.agent_state];
+	return (state != NULL ? xstrdup(state) : NULL);
+}
+
 /* Callback for pane_at_bottom. */
 static void *
 format_cb_pane_at_bottom(struct format_tree *ft)
@@ -3495,6 +3525,12 @@ static const struct format_table_entry format_table[] = {
 	},
 	{ "pane_active", FORMAT_TABLE_STRING,
 	  format_cb_pane_active
+	},
+	{ "pane_agent_icon", FORMAT_TABLE_STRING,
+	  format_cb_pane_agent_icon
+	},
+	{ "pane_agent_state", FORMAT_TABLE_STRING,
+	  format_cb_pane_agent_state
 	},
 	{ "pane_at_bottom", FORMAT_TABLE_STRING,
 	  format_cb_pane_at_bottom

@@ -7118,6 +7118,32 @@ For example
 will be replaced by
 .Ql #{?pane_in_mode,yes,no} .
 .Pp
+This fork accepts the Tau root-record subset of OSC 7501 for setting
+pane agent status.
+The payload is
+.Ql state=STATE:app=tau ,
+where
+.Ql STATE
+is
+.Ql idle ,
+.Ql working ,
+.Ql blocked ,
+.Ql done ,
+or
+.Ql error .
+Terminate the sequence with BEL or ST.
+The pane retains its agent state across alternate screen switches.
+A full terminal reset or pane respawn clears the state.
+.Pp
+For example, using ST:
+.Dl "ESC ] 7501 ; state=working:app=tau ESC \e"
+.Pp
+Use
+.Ql #{pane_agent_state}
+and
+.Ql #{pane_agent_icon}
+in formats to display the status.
+.Pp
 The following variables are available, where appropriate:
 .Bl -column "XXXXXXXXXXXXXXXXXXX" "XXXXX"
 .It Sy "Variable name" Ta Sy "Alias" Ta Sy "Replaced with"
@@ -7227,6 +7253,8 @@ The following variables are available, where appropriate:
 .It Li "next_window_index" Ta "" Ta "Index of next window in W: loop"
 .It Li "origin_flag" Ta "" Ta "Pane origin flag"
 .It Li "pane_active" Ta "" Ta "1 if active pane"
+.It Li "pane_agent_icon" Ta "" Ta "Pane agent status icon (empty when idle or unset)"
+.It Li "pane_agent_state" Ta "" Ta "Pane agent state (idle, working, blocked, done, or error; empty when unset)"
 .It Li "pane_at_bottom" Ta "" Ta "1 if pane is at the bottom of window"
 .It Li "pane_at_left" Ta "" Ta "1 if pane is at the left of window"
 .It Li "pane_at_right" Ta "" Ta "1 if pane is at the right of window"

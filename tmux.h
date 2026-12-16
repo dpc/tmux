@@ -1077,6 +1077,18 @@ struct progress_bar {
 	int			progress;
 };
 
+/* Agent status, OSC 7501. */
+enum agent_state {
+	AGENT_STATE_NONE,
+	AGENT_STATE_IDLE,
+	AGENT_STATE_WORKING,
+	AGENT_STATE_BLOCKED,
+	AGENT_STATE_DONE,
+	AGENT_STATE_ERROR,
+	AGENT_STATE_COUNT
+};
+extern const char *const screen_agent_state_names[AGENT_STATE_COUNT];
+
 /* Virtual screen. */
 struct screen_sel;
 struct screen_titles;
@@ -1120,6 +1132,7 @@ struct screen {
 
 	struct hyperlinks		*hyperlinks;
 	struct progress_bar		 progress_bar;
+	enum agent_state		 agent_state;
 };
 
 /* Screen write context. */
